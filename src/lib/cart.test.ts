@@ -84,6 +84,11 @@ test('buildOrderText lists lines, shows the COD charge only for COD', () => {
   assert.ok(upi.endsWith('Payment: UPI'));
 });
 
+test('buildOrderText includes the order code when given', () => {
+  const text = buildOrderText('Nakama Store', [tee], 'upi', 0, 'NK-ABC234');
+  assert.equal(text.split('\n')[1], 'Order code: NK-ABC234');
+});
+
 test('buildDmUrl accepts a handle and rejects anything that could alter the URL', () => {
   assert.equal(buildDmUrl('nakama.store'), 'https://ig.me/m/nakama.store');
   assert.equal(buildDmUrl(' @nakama_store '), 'https://ig.me/m/nakama_store');

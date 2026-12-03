@@ -1,3 +1,5 @@
+import type { PaymentSettings } from '../lib/payment';
+
 // One place for store-wide facts. Components read from here so a change is made once.
 // Only add a link to `nav` or `footerLinks` when its page exists: dead links are a
 // flaw seen on the reference store.
@@ -24,3 +26,8 @@ export const nav: NavLink[] = [
 ];
 
 export const footerLinks: NavLink[] = [];
+
+// The seller's UPI ID and bank details. The repository is public, so they are NOT stored
+// here: they will be read from the `settings` table in Neon, where the seller edits them.
+// While both are null, the payment panel says the seller has not added details yet.
+export const paymentSettings: PaymentSettings = { upi: null, bank: null };

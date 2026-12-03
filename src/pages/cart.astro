@@ -35,6 +35,15 @@ const methods = Object.entries(PAYMENT_LABELS);
 
       <label for="order-text" class="sr-only">Order text</label>
       <textarea id="order-text" rows="8" readonly hidden></textarea>
+
+      <section id="payment" class="payment" aria-labelledby="payment-title" hidden>
+        <h2 id="payment-title">Paying for your order</h2>
+        <p class="note">
+          Your order code is <strong id="order-code"></strong>. Wait for the seller to confirm
+          stock and your total in the Instagram message, then pay as shown below.
+        </p>
+        <div id="payment-body"></div>
+      </section>
     </div>
   </section>
 </Base>
@@ -44,7 +53,9 @@ const methods = Object.entries(PAYMENT_LABELS);
     parseCart, setQty, removeItem, subtotal, total, codLine, formatINR,
     buildOrderText, buildDmUrl, itemKey, MAX_QTY, type PaymentMethod,
   } from '../lib/cart';
-  import { store } from '../config/store';
+  import { buildUpiLink, isValidIfsc, makeOrderCode, orderFingerprint } from '../lib/payment';
+  import { qrSvg } from '../lib/qr';
+  import { store, paymentSettings } from '../config/store';
 
   const KEY = 'nakama-cart-v1';
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -54,6 +65,100 @@ const methods = Object.entries(PAYMENT_LABELS);
   const method = (): PaymentMethod =>
     (document.querySelector<HTMLInputElement>('input[name="method"]:checked')?.value ?? 'upi') as PaymentMethod;
   const dmUrl = buildDmUrl(store.instagramUsername);
+
+  const ORDER_KEY = 'nakama-order-v1';
+  interface SavedOrder { fp: string; code: string; sent: boolean }
+  function readOrder(m: PaymentMethod): SavedOrder | null {
+    try {
+      const saved = JSON.parse(localStorage.getItem(ORDER_KEY) ?? 'null');
+      if (saved && saved.fp === orderFingerprint(items, m) && typeof saved.code === 'string') {
+        return { fp: saved.fp, code: saved.code, sent: saved.sent === true };
+      }
+    } catch { /* ignore a bad entry */ }
+    return null;
+  }
+  // The same cart and payment choice keep the same order code, so the code in the Instagram
+  // message and the one on the payment panel always match, even after the customer comes
+  // back from Instagram to this page.
+  function orderFor(m: PaymentMethod): SavedOrder {
+    const existing = readOrder(m);
+    if (existing) return existing;
+    const order = { fp: orderFingerprint(items, m), code: makeOrderCode(crypto.getRandomValues(new Uint8Array(6))), sent: false };
+    localStorage.setItem(ORDER_KEY, JSON.stringify(order));
+    return order;
+  }
+
+  function copyRow(label: string, value: string): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'copy-row';
+    const text = document.createElement('span');
+    text.append(`${label}: `);
+    const strong = document.createElement('strong');
+    strong.textContent = value;
+    text.append(strong);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Copy';
+    btn.setAttribute('aria-label', `Copy ${label}`);
+    btn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(value); btn.textContent = 'Copied'; }
+      catch { btn.textContent = 'Select and copy'; }
+    });
+    row.append(text, btn);
+    return row;
+  }
+
+  function para(text: string, className = ''): HTMLParagraphElement {
+    const p = document.createElement('p');
+    p.textContent = text;
+    if (className) p.className = className;
+    return p;
+  }
+
+  function renderPayment(m: PaymentMethod, code: string) {
+    const body = $('payment-body');
+    body.replaceChildren();
+    $('order-code').textContent = code;
+    const amount = total(items, m, store.codCharge);
+    body.append(para(`Amount to pay: ${formatINR(amount)}`, 'amount'));
+
+    if (m === 'cod') {
+      body.append(para(`You pay ${formatINR(amount)} in cash when your order arrives.`));
+    } else if (m === 'upi') {
+      const upi = paymentSettings.upi;
+      const link = upi ? buildUpiLink({ upiId: upi.upiId, payeeName: upi.payeeName, amountPaise: amount, orderCode: code }) : null;
+      if (!upi || !link) {
+        body.append(para('The seller has not added UPI details yet. Ask in the Instagram message.'));
+      } else {
+        const a = document.createElement('a');
+        a.href = link;
+        a.className = 'primary';
+        a.textContent = `Pay ${formatINR(amount)} with a UPI app`;
+        body.append(a);
+        body.append(para('On a phone this opens your UPI app. On a computer, scan the code below with your phone.', 'note'));
+        const qr = new DOMParser().parseFromString(qrSvg(link), 'image/svg+xml').documentElement;
+        const holder = document.createElement('div');
+        holder.className = 'qr';
+        holder.setAttribute('role', 'img');
+        holder.setAttribute('aria-label', `UPI QR code for ${formatINR(amount)}`);
+        holder.append(document.importNode(qr, true));
+        body.append(holder);
+        body.append(copyRow('UPI ID', upi.upiId));
+        body.append(para(`Put ${code} in the payment note.`, 'note'));
+      }
+    } else {
+      const bank = paymentSettings.bank;
+      if (!bank || !isValidIfsc(bank.ifsc)) {
+        body.append(para('The seller has not added bank details yet. Ask in the Instagram message.'));
+      } else {
+        body.append(copyRow('Account name', bank.accountName));
+        body.append(copyRow('Account number', bank.accountNumber));
+        body.append(copyRow('IFSC', bank.ifsc));
+        body.append(para(`Pay by IMPS or NEFT, then send the transfer reference and ${code} in the Instagram message so the seller can confirm.`, 'note'));
+      }
+    }
+    $('payment').hidden = false;
+  }
 
   function render() {
     $('empty').hidden = items.length > 0;
@@ -109,13 +214,23 @@ const methods = Object.entries(PAYMENT_LABELS);
     $('total').textContent = formatINR(total(items, m, store.codCharge));
     $<HTMLButtonElement>('order').disabled = dmUrl === null;
     $('no-dm').hidden = dmUrl !== null;
+    const sent = items.length > 0 ? readOrder(m) : null;
+    if (sent?.sent) renderPayment(m, sent.code);
+    else $('payment').hidden = true;
   }
 
-  document.querySelectorAll('input[name="method"]').forEach((el) => el.addEventListener('change', render));
+  document.querySelectorAll('input[name="method"]').forEach((el) =>
+    el.addEventListener('change', render), // a new method is a new order: it must be sent again
+  );
 
   $('order').addEventListener('click', async () => {
     if (dmUrl === null || items.length === 0) return;
-    const text = buildOrderText(store.name, items, method(), store.codCharge);
+    const m = method();
+    const order = orderFor(m);
+    localStorage.setItem(ORDER_KEY, JSON.stringify({ ...order, sent: true }));
+    const code = order.code;
+    const text = buildOrderText(store.name, items, m, store.codCharge, code);
+    renderPayment(m, code);
     const box = $<HTMLTextAreaElement>('order-text');
     box.value = text;
     try {
@@ -148,6 +263,14 @@ const methods = Object.entries(PAYMENT_LABELS);
   .primary { background: var(--accent-strong); color: #fff; border: 0; border-radius: var(--radius); padding: 0.8rem 1.4rem; font-size: 1rem; font-weight: 600; cursor: pointer; }
   .primary:disabled { opacity: 0.5; cursor: not-allowed; }
   .note { color: var(--muted); font-size: 0.875rem; }
+  .payment { margin-top: 2rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; }
+  .payment :global(.amount) { font-size: 1.25rem; font-weight: 700; margin: 0.5rem 0; }
+  .payment :global(a.primary) { display: inline-block; text-decoration: none; margin: 0.5rem 0; background: var(--accent-strong); color: #fff; border-radius: var(--radius); padding: 0.8rem 1.4rem; font-weight: 600; }
+  .payment :global(.copy-row button) { cursor: pointer; }
+  .payment :global(.qr) { width: 14rem; max-width: 100%; background: #fff; padding: 0.25rem; border-radius: var(--radius); margin: 0.75rem 0; }
+  .payment :global(.qr svg) { display: block; width: 100%; height: auto; }
+  .payment :global(.copy-row) { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.4rem 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+  .payment :global(.copy-row strong) { overflow-wrap: anywhere; }
   textarea { width: 100%; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem; font: inherit; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (max-width: 34rem) {

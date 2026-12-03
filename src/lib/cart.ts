@@ -115,8 +115,11 @@ export function buildOrderText(
   items: CartItem[],
   method: PaymentMethod,
   codCharge: number,
+  orderCode?: string,
 ): string {
-  const lines: string[] = [`Hi! I would like to order from ${storeName}:`, ''];
+  const lines: string[] = [`Hi! I would like to order from ${storeName}:`];
+  if (orderCode) lines.push(`Order code: ${orderCode}`);
+  lines.push('');
   items.forEach((i, n) => {
     const size = i.size ? `, size ${i.size}` : '';
     lines.push(`${n + 1}. ${i.name} (${i.code})${size} x ${i.qty} = ${formatINR(i.unitPrice * i.qty)}`);
