@@ -11,9 +11,6 @@ export const store = {
   // The seller's Instagram handle, without the @. Left empty until the seller gives it;
   // while empty, the cart shows no "Order on Instagram" button.
   instagramUsername: '',
-  // Cash on delivery extra charge, in paise. It moves to the `settings` table in Neon
-  // (`cod_charge`) so the seller can change it. While 0, no COD line is shown.
-  codCharge: 0,
 } as const;
 
 export interface NavLink { label: string; href: string }

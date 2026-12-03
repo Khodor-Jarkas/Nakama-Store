@@ -35,6 +35,15 @@ const methods = Object.entries(PAYMENT_LABELS);
 
       <label for="order-text" class="sr-only">Order text</label>
       <textarea id="order-text" rows="8" readonly hidden></textarea>
+
+      <section id="payment" class="payment" aria-labelledby="payment-title" hidden>
+        <h2 id="payment-title">Paying for your order</h2>
+        <p class="note">
+          Your order code is <strong id="order-code"></strong>. Wait for the seller to confirm
+          stock and your total in the Instagram message, then pay as shown below.
+        </p>
+        <div id="payment-body"></div>
+      </section>
     </div>
   </section>
 </Base>
@@ -44,7 +53,11 @@ const methods = Object.entries(PAYMENT_LABELS);
     parseCart, setQty, removeItem, subtotal, total, codLine, formatINR,
     buildOrderText, buildDmUrl, itemKey, MAX_QTY, type PaymentMethod,
   } from '../lib/cart';
-  import { store } from '../config/store';
+  import { makeOrderCode, orderFingerprint } from '../lib/order';
+  import { store, payment } from '../config/store';
+
+  // The cash on delivery charge is set once, in rupees, in `payment.codCharge`. The cart works in paise.
+  const codCharge = payment.codCharge === null ? 0 : Math.round(payment.codCharge * 100);
 
   const KEY = 'nakama-cart-v1';
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -54,6 +67,57 @@ const methods = Object.entries(PAYMENT_LABELS);
   const method = (): PaymentMethod =>
     (document.querySelector<HTMLInputElement>('input[name="method"]:checked')?.value ?? 'upi') as PaymentMethod;
   const dmUrl = buildDmUrl(store.instagramUsername);
+
+  const ORDER_KEY = 'nakama-order-v1';
+  interface SavedOrder { fp: string; code: string; sent: boolean }
+  function readOrder(m: PaymentMethod): SavedOrder | null {
+    try {
+      const saved = JSON.parse(localStorage.getItem(ORDER_KEY) ?? 'null');
+      if (saved && saved.fp === orderFingerprint(items, m) && typeof saved.code === 'string') {
+        return { fp: saved.fp, code: saved.code, sent: saved.sent === true };
+      }
+    } catch { /* ignore a bad entry */ }
+    return null;
+  }
+  // The same cart and payment choice keep the same order code, so the code in the Instagram
+  // message and the one on the payment panel always match, even after the customer comes
+  // back from Instagram to this page.
+  function orderFor(m: PaymentMethod): SavedOrder {
+    const existing = readOrder(m);
+    if (existing) return existing;
+    const order = { fp: orderFingerprint(items, m), code: makeOrderCode(crypto.getRandomValues(new Uint8Array(6))), sent: false };
+    localStorage.setItem(ORDER_KEY, JSON.stringify(order));
+    return order;
+  }
+
+  function para(text: string, className = ''): HTMLParagraphElement {
+    const p = document.createElement('p');
+    p.textContent = text;
+    if (className) p.className = className;
+    return p;
+  }
+
+  // The payment details (UPI link and QR code, bank account, COD note) live on /how-to-pay.
+  // The cart sends the customer there with the amount and order code filled in.
+  function renderPayment(m: PaymentMethod, code: string) {
+    const body = $('payment-body');
+    body.replaceChildren();
+    $('order-code').textContent = code;
+    const amount = total(items, m, codCharge);
+    body.append(para(`Amount to pay: ${formatINR(amount)}`, 'amount'));
+    if (m === 'cod') {
+      body.append(para(`You pay ${formatINR(amount)} in cash when your order arrives.`));
+    } else {
+      const params = new URLSearchParams({ amount: (amount / 100).toFixed(2), order: code });
+      const a = document.createElement('a');
+      a.href = `/how-to-pay/?${params}`;
+      a.className = 'primary';
+      a.textContent = 'See how to pay';
+      body.append(a);
+      body.append(para(`Put ${code} in the payment note, or send it with your transfer reference in the Instagram message.`, 'note'));
+    }
+    $('payment').hidden = false;
+  }
 
   function render() {
     $('empty').hidden = items.length > 0;
@@ -103,19 +167,29 @@ const methods = Object.entries(PAYMENT_LABELS);
     }
     const m = method();
     $('subtotal').textContent = formatINR(subtotal(items));
-    const cod = codLine(m, store.codCharge);
+    const cod = codLine(m, codCharge);
     $('cod-row').hidden = cod === 0;
     $('cod').textContent = formatINR(cod);
-    $('total').textContent = formatINR(total(items, m, store.codCharge));
+    $('total').textContent = formatINR(total(items, m, codCharge));
     $<HTMLButtonElement>('order').disabled = dmUrl === null;
     $('no-dm').hidden = dmUrl !== null;
+    const sent = items.length > 0 ? readOrder(m) : null;
+    if (sent?.sent) renderPayment(m, sent.code);
+    else $('payment').hidden = true;
   }
 
-  document.querySelectorAll('input[name="method"]').forEach((el) => el.addEventListener('change', render));
+  document.querySelectorAll('input[name="method"]').forEach((el) =>
+    el.addEventListener('change', render), // a new method is a new order: it must be sent again
+  );
 
   $('order').addEventListener('click', async () => {
     if (dmUrl === null || items.length === 0) return;
-    const text = buildOrderText(store.name, items, method(), store.codCharge);
+    const m = method();
+    const order = orderFor(m);
+    localStorage.setItem(ORDER_KEY, JSON.stringify({ ...order, sent: true }));
+    const code = order.code;
+    const text = buildOrderText(store.name, items, m, codCharge, code);
+    renderPayment(m, code);
     const box = $<HTMLTextAreaElement>('order-text');
     box.value = text;
     try {
@@ -148,6 +222,9 @@ const methods = Object.entries(PAYMENT_LABELS);
   .primary { background: var(--accent-strong); color: #fff; border: 0; border-radius: var(--radius); padding: 0.8rem 1.4rem; font-size: 1rem; font-weight: 600; cursor: pointer; }
   .primary:disabled { opacity: 0.5; cursor: not-allowed; }
   .note { color: var(--muted); font-size: 0.875rem; }
+  .payment { margin-top: 2rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; }
+  .payment :global(.amount) { font-size: 1.25rem; font-weight: 700; margin: 0.5rem 0; }
+  .payment :global(a.primary) { display: inline-block; text-decoration: none; margin: 0.5rem 0; background: var(--accent-strong); color: #fff; border-radius: var(--radius); padding: 0.8rem 1.4rem; font-weight: 600; }
   textarea { width: 100%; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem; font: inherit; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (max-width: 34rem) {
