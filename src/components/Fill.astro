@@ -1,0 +1,16 @@
+---
+// Renders a seller-supplied value, or a clearly marked placeholder when it is not set yet.
+interface Props { value: string | null | undefined; label: string; link?: 'mailto' | 'tel' | 'instagram' }
+const { value, label, link } = Astro.props;
+const href = !value ? undefined
+  : link === 'mailto' ? `mailto:${value}`
+  : link === 'tel' ? `tel:${value.replace(/[^\d+]/g, '')}`
+  : link === 'instagram' ? `https://ig.me/m/${value}`
+  : undefined;
+---
+{value
+  ? (href ? <a href={href}>{value}</a> : <span>{value}</span>)
+  : <span class="fill-todo">[Seller to fill: {label}]</span>}
+<style>
+  .fill-todo { background: #4a3b00; color: #ffe08a; padding: 0 0.3em; border-radius: 4px; }
+</style>

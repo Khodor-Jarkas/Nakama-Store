@@ -1,0 +1,15 @@
+---
+import Base from '../layouts/Base.astro';
+import PaymentPanel from '../components/PaymentPanel.astro';
+---
+<Base title="How to pay" description="Pay for your Nakama Store order by UPI, bank transfer or cash on delivery.">
+  <div class="container page">
+    <h1>How to pay</h1>
+    <p>After we confirm your total in the Instagram DM, pay in whichever way suits you. Your money goes straight to the seller.</p>
+    <PaymentPanel />
+  </div>
+</Base>
+<style>
+  .page { max-width: 46rem; padding-block: 2rem 3rem; }
+  h1 { margin-top: 0; }
+</style>

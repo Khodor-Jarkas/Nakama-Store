@@ -23,4 +23,26 @@ export const nav: NavLink[] = [
   { label: 'Cart', href: '/cart' },
 ];
 
-export const footerLinks: NavLink[] = [];
+export const footerLinks: NavLink[] = [
+  { label: 'How to pay', href: '/how-to-pay' },
+];
+
+// ---------------------------------------------------------------------------
+// Payment details shown on /how-to-pay. Every value is `null` until the seller
+// supplies it; a `null` renders as a visible "[Seller to fill: ...]" marker and
+// the UPI link and QR code are not shown. Never commit real account numbers to
+// a public repo without the seller's go-ahead: this repo is public.
+// ---------------------------------------------------------------------------
+export const payment = {
+  upiId: null as string | null, // the seller's UPI ID (VPA), e.g. name@bank
+  payeeName: null as string | null, // name shown in the customer's UPI app (spec: pn)
+  bank: {
+    accountName: null as string | null,
+    bankName: null as string | null,
+    accountNumber: null as string | null,
+    ifsc: null as string | null,
+  },
+  // Cash on delivery extra charge in rupees, shown to customers. Plan: it later moves to the
+  // Neon `settings` table (cod_charge) so the seller can edit it.
+  codCharge: null as number | null,
+} as const;
