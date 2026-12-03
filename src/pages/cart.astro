@@ -1,0 +1,156 @@
+---
+import Base from '../layouts/Base.astro';
+import { PAYMENT_LABELS } from '../lib/cart';
+const methods = Object.entries(PAYMENT_LABELS);
+---
+<Base title="Your cart" description="Review your order and send it to the seller on Instagram.">
+  <section class="container cart">
+    <h1>Your cart</h1>
+
+    <p id="empty" hidden>Your cart is empty.</p>
+
+    <div id="filled" hidden>
+      <ul id="lines" class="lines"></ul>
+
+      <fieldset class="pay">
+        <legend>How will you pay?</legend>
+        {methods.map(([value, label], i) => (
+          <label><input type="radio" name="method" value={value} checked={i === 0} /> {label}</label>
+        ))}
+      </fieldset>
+
+      <dl class="totals">
+        <div><dt>Subtotal</dt><dd id="subtotal"></dd></div>
+        <div id="cod-row" hidden><dt>Cash on delivery charge</dt><dd id="cod"></dd></div>
+        <div class="grand"><dt>Total</dt><dd id="total"></dd></div>
+      </dl>
+
+      <button id="order" type="button" class="primary">Order on Instagram</button>
+      <p id="no-dm" class="note" hidden>The seller's Instagram account is not set up yet, so ordering is not available.</p>
+      <p class="note">
+        This copies your order and opens the seller's Instagram messages. Paste it there and send it.
+        Instagram links do not work on Instagram Web, so use the Instagram app on your phone.
+      </p>
+      <p id="status" role="status" class="note"></p>
+
+      <label for="order-text" class="sr-only">Order text</label>
+      <textarea id="order-text" rows="8" readonly hidden></textarea>
+    </div>
+  </section>
+</Base>
+
+<script>
+  import {
+    parseCart, setQty, removeItem, subtotal, total, codLine, formatINR,
+    buildOrderText, buildDmUrl, itemKey, MAX_QTY, type PaymentMethod,
+  } from '../lib/cart';
+  import { store } from '../config/store';
+
+  const KEY = 'nakama-cart-v1';
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+  let items = parseCart(localStorage.getItem(KEY));
+  const save = () => localStorage.setItem(KEY, JSON.stringify(items));
+  const method = (): PaymentMethod =>
+    (document.querySelector<HTMLInputElement>('input[name="method"]:checked')?.value ?? 'upi') as PaymentMethod;
+  const dmUrl = buildDmUrl(store.instagramUsername);
+
+  function render() {
+    $('empty').hidden = items.length > 0;
+    $('filled').hidden = items.length === 0;
+    const ul = $('lines');
+    ul.replaceChildren();
+    for (const item of items) {
+      const li = document.createElement('li');
+      const key = itemKey(item);
+
+      const info = document.createElement('div');
+      const name = document.createElement('strong');
+      name.textContent = item.name; // textContent, never innerHTML: names come from the database
+      const meta = document.createElement('span');
+      meta.className = 'meta';
+      meta.textContent = `${item.code}${item.size ? ` · Size ${item.size}` : ''} · ${formatINR(item.unitPrice)} each`;
+      info.append(name, meta);
+
+      const qty = document.createElement('input');
+      qty.type = 'number';
+      qty.min = '1';
+      qty.max = String(MAX_QTY);
+      qty.value = String(item.qty);
+      qty.setAttribute('aria-label', `Quantity for ${item.name}`);
+      qty.addEventListener('change', () => {
+        items = setQty(items, key, Number(qty.value));
+        save();
+        render();
+      });
+
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', `Remove ${item.name}`);
+      remove.addEventListener('click', () => {
+        items = removeItem(items, key);
+        save();
+        render();
+      });
+
+      const line = document.createElement('span');
+      line.className = 'line-total';
+      line.textContent = formatINR(item.unitPrice * item.qty);
+
+      li.append(info, qty, line, remove);
+      ul.append(li);
+    }
+    const m = method();
+    $('subtotal').textContent = formatINR(subtotal(items));
+    const cod = codLine(m, store.codCharge);
+    $('cod-row').hidden = cod === 0;
+    $('cod').textContent = formatINR(cod);
+    $('total').textContent = formatINR(total(items, m, store.codCharge));
+    $<HTMLButtonElement>('order').disabled = dmUrl === null;
+    $('no-dm').hidden = dmUrl !== null;
+  }
+
+  document.querySelectorAll('input[name="method"]').forEach((el) => el.addEventListener('change', render));
+
+  $('order').addEventListener('click', async () => {
+    if (dmUrl === null || items.length === 0) return;
+    const text = buildOrderText(store.name, items, method(), store.codCharge);
+    const box = $<HTMLTextAreaElement>('order-text');
+    box.value = text;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Clipboard blocked: show the text so the customer can copy it by hand, and stay on the page.
+      box.hidden = false;
+      box.select();
+      $('status').textContent = 'Could not copy automatically. Copy the text below, then open the seller on Instagram.';
+      return;
+    }
+    $('status').textContent = 'Order copied. Opening Instagram: paste it into the message and send.';
+    window.location.href = dmUrl;
+  });
+
+  render();
+</script>
+
+<style>
+  .cart { padding-block: 2rem 4rem; max-width: 46rem; }
+  .lines { list-style: none; padding: 0; margin: 0 0 1.5rem; display: grid; gap: 0.75rem; }
+  .lines :global(li) { display: grid; grid-template-columns: 1fr auto auto auto; gap: 0.75rem; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem 1rem; }
+  .lines :global(.meta) { display: block; color: var(--muted); font-size: 0.875rem; }
+  .lines :global(input) { width: 4.5rem; }
+  .pay { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem 1rem; margin: 0 0 1.5rem; display: grid; gap: 0.4rem; }
+  .totals { margin: 0 0 1.5rem; display: grid; gap: 0.25rem; }
+  .totals div { display: flex; justify-content: space-between; }
+  .totals dt, .totals dd { margin: 0; }
+  .grand { font-weight: 700; font-size: 1.125rem; border-top: 1px solid var(--border); padding-top: 0.5rem; margin-top: 0.25rem; }
+  .primary { background: var(--accent-strong); color: #fff; border: 0; border-radius: var(--radius); padding: 0.8rem 1.4rem; font-size: 1rem; font-weight: 600; cursor: pointer; }
+  .primary:disabled { opacity: 0.5; cursor: not-allowed; }
+  .note { color: var(--muted); font-size: 0.875rem; }
+  textarea { width: 100%; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem; font: inherit; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 34rem) {
+    .lines :global(li) { grid-template-columns: 1fr auto; }
+  }
+</style>

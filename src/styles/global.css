@@ -35,6 +35,9 @@ a:hover { text-decoration-thickness: 2px; }
 
 img { max-width: 100%; height: auto; }
 
+/* Author display rules would otherwise override the hidden attribute. */
+[hidden] { display: none !important; }
+
 :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
