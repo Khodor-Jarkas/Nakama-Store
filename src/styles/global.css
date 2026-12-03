@@ -1,0 +1,65 @@
+/* Design tokens. Colours are placeholders until the seller's branding is decided. */
+:root {
+  --bg: #0f0f14;
+  --surface: #181820;
+  --text: #f2f2f5;
+  --muted: #a3a3b2;
+  --accent: #ff4d6d;
+  --accent-strong: #c8203f; /* white text on this is 5.6:1; on --accent only 3.2:1 */
+  --border: #2a2a36;
+  --radius: 10px;
+  --max-width: 72rem;
+  --gutter: clamp(1rem, 4vw, 2rem);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+}
+
+main { flex: 1; }
+
+a { color: var(--accent); }
+a:hover { text-decoration-thickness: 2px; }
+
+img { max-width: 100%; height: auto; }
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--max-width);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.skip-link {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: var(--accent-strong);
+  color: #fff;
+  padding: 0.5rem 1rem;
+  z-index: 100;
+}
+.skip-link:focus { left: 0; }
+
+h1, h2, h3 { line-height: 1.2; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
