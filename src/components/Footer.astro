@@ -1,0 +1,19 @@
+---
+import { store, footerLinks } from '../config/store';
+const year = new Date().getFullYear();
+---
+<footer class="site-footer">
+  <div class="container">
+    {footerLinks.length > 0 && (
+      <ul>
+        {footerLinks.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
+      </ul>
+    )}
+    <p>&copy; {year} {store.name}. {store.tagline}.</p>
+  </div>
+</footer>
+<style>
+  .site-footer { background: var(--surface); border-top: 1px solid var(--border); padding-block: 1.5rem; color: var(--muted); font-size: 0.875rem; }
+  ul { display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; margin: 0 0 0.75rem; padding: 0; }
+  p { margin: 0; }
+</style>
