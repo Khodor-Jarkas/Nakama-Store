@@ -1,0 +1,81 @@
+---
+import { payment } from '../config/store';
+import Fill from './Fill.astro';
+const upiReady = Boolean(payment.upiId && payment.payeeName);
+const { bank } = payment;
+const cod = payment.codCharge;
+---
+<section class="pay" data-upi-id={payment.upiId ?? ''} data-payee={payment.payeeName ?? ''} data-ready={upiReady ? '1' : '0'}>
+  <h2>UPI</h2>
+  <p class="amount" hidden>Amount to pay: <strong data-amount></strong></p>
+  {upiReady
+    ? <div class="upi">
+        <a class="btn" data-upi-link href="#" hidden>Pay with a UPI app</a>
+        <p class="hint" data-desktop-hint>On a phone, tap the button to open your UPI app. On a computer, scan the QR code with your phone.</p>
+        <canvas data-qr width="240" height="240" aria-label="UPI QR code"></canvas>
+        <p>UPI ID: <code data-upi-text>{payment.upiId}</code> <button type="button" data-copy={payment.upiId}>Copy</button></p>
+      </div>
+    : <p>UPI ID: <Fill value={payment.upiId} label="UPI ID" /> &middot; Payee name: <Fill value={payment.payeeName} label="payee name shown in the UPI app" /></p>}
+
+  <h2>Bank transfer (IMPS or NEFT)</h2>
+  <dl>
+    <dt>Account name</dt><dd><Fill value={bank.accountName} label="bank account name" /></dd>
+    <dt>Bank</dt><dd><Fill value={bank.bankName} label="bank name" /></dd>
+    <dt>Account number</dt><dd><Fill value={bank.accountNumber} label="account number" />{bank.accountNumber && <> <button type="button" data-copy={bank.accountNumber}>Copy</button></>}</dd>
+    <dt>IFSC</dt><dd><Fill value={bank.ifsc} label="IFSC code" />{bank.ifsc && <> <button type="button" data-copy={bank.ifsc}>Copy</button></>}</dd>
+  </dl>
+  <p>After you pay, send the transfer reference in the same Instagram DM so we can match it to your order.</p>
+
+  <h2>Cash on delivery</h2>
+  <p>
+    Pay the courier when your parcel arrives. Cash on delivery has an extra charge of
+    {cod !== null ? <strong> ₹{cod}</strong> : <Fill value={null} label="cash on delivery extra charge in rupees" />}, shown as its own line in your total.
+  </p>
+  <p class="hint">Cards are not accepted.</p>
+</section>
+
+<script>
+  import QRCode from 'qrcode';
+  import { buildUpiLink } from '../lib/upi';
+
+  const root = document.querySelector<HTMLElement>('.pay');
+  if (root && root.dataset.ready === '1') {
+    // Optional pre-fill from the URL: /how-to-pay?amount=499&order=NK-1042
+    const q = new URLSearchParams(location.search);
+    const rawAmount = Number(q.get('amount'));
+    const amount = Number.isFinite(rawAmount) && rawAmount > 0 ? rawAmount : undefined;
+    const order = (q.get('order') ?? '').slice(0, 40) || undefined;
+    const link = buildUpiLink({
+      payeeAddress: root.dataset.upiId!,
+      payeeName: root.dataset.payee!,
+      amount,
+      note: order ? `Order ${order}` : 'Nakama Store order',
+      reference: order,
+    });
+    const a = root.querySelector<HTMLAnchorElement>('[data-upi-link]')!;
+    a.href = link;
+    a.hidden = false;
+    const canvas = root.querySelector<HTMLCanvasElement>('[data-qr]')!;
+    QRCode.toCanvas(canvas, link, { width: 240, margin: 2 }).catch(() => { canvas.hidden = true; });
+    if (amount !== undefined) {
+      root.querySelector<HTMLElement>('.amount')!.hidden = false;
+      root.querySelector<HTMLElement>('[data-amount]')!.textContent = `₹${amount.toFixed(2)}`;
+    }
+  }
+  document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy ?? ''); b.textContent = 'Copied'; }
+      catch { b.textContent = 'Copy failed'; }
+      setTimeout(() => (b.textContent = 'Copy'), 2000);
+    }));
+</script>
+<style>
+  .pay h2 { font-size: 1.25rem; margin-top: 2rem; }
+  .pay dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 1.25rem; }
+  .pay dt { color: var(--muted); } .pay dd { margin: 0; }
+  .hint { color: var(--muted); font-size: 0.9rem; }
+  .btn { display: inline-block; background: var(--accent-strong); color: #fff; padding: 0.6rem 1.1rem; border-radius: var(--radius); text-decoration: none; font-weight: 600; }
+  canvas { display: block; background: #fff; border-radius: var(--radius); margin-block: 0.75rem; max-width: 100%; height: auto; }
+  button { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.15rem 0.6rem; cursor: pointer; }
+  code { background: var(--surface); padding: 0.1rem 0.4rem; border-radius: 4px; }
+</style>

@@ -53,9 +53,11 @@ const methods = Object.entries(PAYMENT_LABELS);
     parseCart, setQty, removeItem, subtotal, total, codLine, formatINR,
     buildOrderText, buildDmUrl, itemKey, MAX_QTY, type PaymentMethod,
   } from '../lib/cart';
-  import { buildUpiLink, isValidIfsc, makeOrderCode, orderFingerprint } from '../lib/payment';
-  import { qrSvg } from '../lib/qr';
-  import { store, paymentSettings } from '../config/store';
+  import { makeOrderCode, orderFingerprint } from '../lib/order';
+  import { store, payment } from '../config/store';
+
+  // The cash on delivery charge is set once, in rupees, in `payment.codCharge`. The cart works in paise.
+  const codCharge = payment.codCharge === null ? 0 : Math.round(payment.codCharge * 100);
 
   const KEY = 'nakama-cart-v1';
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -88,26 +90,6 @@ const methods = Object.entries(PAYMENT_LABELS);
     return order;
   }
 
-  function copyRow(label: string, value: string): HTMLElement {
-    const row = document.createElement('div');
-    row.className = 'copy-row';
-    const text = document.createElement('span');
-    text.append(`${label}: `);
-    const strong = document.createElement('strong');
-    strong.textContent = value;
-    text.append(strong);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = 'Copy';
-    btn.setAttribute('aria-label', `Copy ${label}`);
-    btn.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(value); btn.textContent = 'Copied'; }
-      catch { btn.textContent = 'Select and copy'; }
-    });
-    row.append(text, btn);
-    return row;
-  }
-
   function para(text: string, className = ''): HTMLParagraphElement {
     const p = document.createElement('p');
     p.textContent = text;
@@ -115,47 +97,24 @@ const methods = Object.entries(PAYMENT_LABELS);
     return p;
   }
 
+  // The payment details (UPI link and QR code, bank account, COD note) live on /how-to-pay.
+  // The cart sends the customer there with the amount and order code filled in.
   function renderPayment(m: PaymentMethod, code: string) {
     const body = $('payment-body');
     body.replaceChildren();
     $('order-code').textContent = code;
-    const amount = total(items, m, store.codCharge);
+    const amount = total(items, m, codCharge);
     body.append(para(`Amount to pay: ${formatINR(amount)}`, 'amount'));
-
     if (m === 'cod') {
       body.append(para(`You pay ${formatINR(amount)} in cash when your order arrives.`));
-    } else if (m === 'upi') {
-      const upi = paymentSettings.upi;
-      const link = upi ? buildUpiLink({ upiId: upi.upiId, payeeName: upi.payeeName, amountPaise: amount, orderCode: code }) : null;
-      if (!upi || !link) {
-        body.append(para('The seller has not added UPI details yet. Ask in the Instagram message.'));
-      } else {
-        const a = document.createElement('a');
-        a.href = link;
-        a.className = 'primary';
-        a.textContent = `Pay ${formatINR(amount)} with a UPI app`;
-        body.append(a);
-        body.append(para('On a phone this opens your UPI app. On a computer, scan the code below with your phone.', 'note'));
-        const qr = new DOMParser().parseFromString(qrSvg(link), 'image/svg+xml').documentElement;
-        const holder = document.createElement('div');
-        holder.className = 'qr';
-        holder.setAttribute('role', 'img');
-        holder.setAttribute('aria-label', `UPI QR code for ${formatINR(amount)}`);
-        holder.append(document.importNode(qr, true));
-        body.append(holder);
-        body.append(copyRow('UPI ID', upi.upiId));
-        body.append(para(`Put ${code} in the payment note.`, 'note'));
-      }
     } else {
-      const bank = paymentSettings.bank;
-      if (!bank || !isValidIfsc(bank.ifsc)) {
-        body.append(para('The seller has not added bank details yet. Ask in the Instagram message.'));
-      } else {
-        body.append(copyRow('Account name', bank.accountName));
-        body.append(copyRow('Account number', bank.accountNumber));
-        body.append(copyRow('IFSC', bank.ifsc));
-        body.append(para(`Pay by IMPS or NEFT, then send the transfer reference and ${code} in the Instagram message so the seller can confirm.`, 'note'));
-      }
+      const params = new URLSearchParams({ amount: (amount / 100).toFixed(2), order: code });
+      const a = document.createElement('a');
+      a.href = `/how-to-pay/?${params}`;
+      a.className = 'primary';
+      a.textContent = 'See how to pay';
+      body.append(a);
+      body.append(para(`Put ${code} in the payment note, or send it with your transfer reference in the Instagram message.`, 'note'));
     }
     $('payment').hidden = false;
   }
@@ -208,10 +167,10 @@ const methods = Object.entries(PAYMENT_LABELS);
     }
     const m = method();
     $('subtotal').textContent = formatINR(subtotal(items));
-    const cod = codLine(m, store.codCharge);
+    const cod = codLine(m, codCharge);
     $('cod-row').hidden = cod === 0;
     $('cod').textContent = formatINR(cod);
-    $('total').textContent = formatINR(total(items, m, store.codCharge));
+    $('total').textContent = formatINR(total(items, m, codCharge));
     $<HTMLButtonElement>('order').disabled = dmUrl === null;
     $('no-dm').hidden = dmUrl !== null;
     const sent = items.length > 0 ? readOrder(m) : null;
@@ -229,7 +188,7 @@ const methods = Object.entries(PAYMENT_LABELS);
     const order = orderFor(m);
     localStorage.setItem(ORDER_KEY, JSON.stringify({ ...order, sent: true }));
     const code = order.code;
-    const text = buildOrderText(store.name, items, m, store.codCharge, code);
+    const text = buildOrderText(store.name, items, m, codCharge, code);
     renderPayment(m, code);
     const box = $<HTMLTextAreaElement>('order-text');
     box.value = text;
@@ -266,11 +225,6 @@ const methods = Object.entries(PAYMENT_LABELS);
   .payment { margin-top: 2rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; }
   .payment :global(.amount) { font-size: 1.25rem; font-weight: 700; margin: 0.5rem 0; }
   .payment :global(a.primary) { display: inline-block; text-decoration: none; margin: 0.5rem 0; background: var(--accent-strong); color: #fff; border-radius: var(--radius); padding: 0.8rem 1.4rem; font-weight: 600; }
-  .payment :global(.copy-row button) { cursor: pointer; }
-  .payment :global(.qr) { width: 14rem; max-width: 100%; background: #fff; padding: 0.25rem; border-radius: var(--radius); margin: 0.75rem 0; }
-  .payment :global(.qr svg) { display: block; width: 100%; height: auto; }
-  .payment :global(.copy-row) { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.4rem 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
-  .payment :global(.copy-row strong) { overflow-wrap: anywhere; }
   textarea { width: 100%; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem; font: inherit; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (max-width: 34rem) {
