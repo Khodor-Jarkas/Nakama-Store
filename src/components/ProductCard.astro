@@ -1,0 +1,34 @@
+---
+import { discountPercent, type Product } from '../lib/catalog';
+import { formatINR } from '../lib/cart';
+interface Props { product: Product }
+const { product: p } = Astro.props;
+const off = discountPercent(p);
+const img = p.images[0];
+---
+<li class="card">
+  <a href={`/product/${p.code}`}>
+    <div class="photo">
+      {img ? <img src={img.url} alt={img.alt} loading="lazy" width="400" height="400" /> : <span class="none">No photo yet</span>}
+      {p.soldOut && <span class="badge out">Sold out</span>}
+      {!p.soldOut && off !== null && <span class="badge">-{off}%</span>}
+    </div>
+    <h3>{p.name}</h3>
+    <p class="price">
+      <strong>{formatINR(p.price)}</strong>
+      {off !== null && <s>{formatINR(p.compareAtPrice as number)}</s>}
+    </p>
+  </a>
+</li>
+<style>
+  .card { list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  a { color: var(--text); text-decoration: none; display: block; }
+  .photo { position: relative; aspect-ratio: 1; background: var(--border); display: grid; place-items: center; }
+  .photo img { width: 100%; height: 100%; object-fit: cover; }
+  .none { color: var(--muted); font-size: 0.875rem; }
+  .badge { position: absolute; top: 0.5rem; left: 0.5rem; background: var(--accent-strong); color: #fff; font-size: 0.8rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px; }
+  .badge.out { background: #444; }
+  h3 { font-size: 1rem; margin: 0.75rem 0.75rem 0.25rem; }
+  .price { margin: 0 0.75rem 0.75rem; display: flex; gap: 0.5rem; align-items: baseline; }
+  s { color: var(--muted); font-size: 0.875rem; }
+</style>

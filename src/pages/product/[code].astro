@@ -1,0 +1,83 @@
+---
+import Base from '../../layouts/Base.astro';
+import { loadCatalogue } from '../../lib/catalogue-source';
+import { discountPercent } from '../../lib/catalog';
+import { formatINR } from '../../lib/cart';
+
+export async function getStaticPaths() {
+  const { products } = await loadCatalogue();
+  return products.map((product) => ({ params: { code: product.code }, props: { product } }));
+}
+const { product: p } = Astro.props;
+const off = discountPercent(p);
+---
+<Base title={p.name} description={p.description || p.name}>
+  <section class="container product">
+    <div class="photos">
+      {p.images.length === 0 && <div class="none">No photo yet</div>}
+      {p.images.map((i) => <img src={i.url} alt={i.alt} />)}
+    </div>
+    <div>
+      <h1>{p.name}</h1>
+      <p class="price">
+        <strong>{formatINR(p.price)}</strong>
+        {off !== null && <><s>{formatINR(p.compareAtPrice as number)}</s> <span class="off">-{off}%</span></>}
+      </p>
+      <p class="code">Code: {p.code}</p>
+      {p.description && <p>{p.description}</p>}
+
+      {p.soldOut
+        ? <p class="out">Sold out</p>
+        : (
+          <form id="add" data-code={p.code} data-name={p.name} data-price={p.price}>
+            {p.sizes.length > 0 && (
+              <label>Size
+                <select name="size" required>
+                  <option value="" disabled selected>Choose a size</option>
+                  {p.sizes.map((s) => <option value={s}>{s}</option>)}
+                </select>
+              </label>
+            )}
+            <label>Quantity <input name="qty" type="number" min="1" max="99" value="1" /></label>
+            <button type="submit" class="primary">Add to cart</button>
+            <p id="added" role="status" class="note"></p>
+          </form>
+        )}
+    </div>
+  </section>
+</Base>
+<script>
+  import { parseCart, addItem } from '../../lib/cart';
+  const form = document.getElementById('add') as HTMLFormElement | null;
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const d = form.dataset;
+    const data = new FormData(form);
+    const size = (data.get('size') as string | null) || null;
+    const qty = Number(data.get('qty'));
+    const KEY = 'nakama-cart-v1';
+    const items = addItem(parseCart(localStorage.getItem(KEY)), {
+      code: d.code as string, name: d.name as string, size, unitPrice: Number(d.price), qty,
+    });
+    localStorage.setItem(KEY, JSON.stringify(items));
+    const msg = document.getElementById('added') as HTMLElement;
+    msg.innerHTML = 'Added to your cart. <a href="/cart">View cart</a>';
+  });
+</script>
+<style>
+  .product { display: grid; gap: 2rem; padding-block: 2rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+  .photos { display: grid; gap: 0.75rem; align-content: start; }
+  .none { aspect-ratio: 1; background: var(--border); display: grid; place-items: center; color: var(--muted); border-radius: var(--radius); }
+  .photos img { border-radius: var(--radius); }
+  h1 { margin-top: 0; }
+  .price { font-size: 1.4rem; display: flex; gap: 0.6rem; align-items: baseline; }
+  s { color: var(--muted); font-size: 1rem; }
+  .off { color: var(--accent); font-size: 1rem; }
+  .code { color: var(--muted); font-size: 0.875rem; }
+  .out { font-weight: 700; }
+  form { display: grid; gap: 0.75rem; max-width: 18rem; }
+  label { display: grid; gap: 0.25rem; }
+  select, input { padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; }
+  .primary { background: var(--accent-strong); color: #fff; border: 0; padding: 0.7rem 1rem; border-radius: 6px; font: inherit; font-weight: 700; cursor: pointer; }
+  .note { color: var(--muted); margin: 0; }
+</style>
