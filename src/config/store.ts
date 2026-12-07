@@ -17,6 +17,7 @@ export interface NavLink { label: string; href: string }
 
 export const nav: NavLink[] = [
   { label: 'Home', href: '/' },
+  { label: 'Shop', href: '/shop' },
   { label: 'Cart', href: '/cart' },
 ];
 

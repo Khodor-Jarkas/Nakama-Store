@@ -1,0 +1,17 @@
+---
+import type { Label } from '../lib/catalog';
+interface Props { title: string; base: string; labels: Label[]; current?: string }
+const { title, base, labels, current } = Astro.props;
+---
+{labels.length > 0 && (
+  <nav class="filters" aria-label={title}>
+    <strong>{title}:</strong>
+    <a href="/shop" aria-current={current === undefined ? 'page' : undefined}>All</a>
+    {labels.map((l) => <a href={`${base}/${l.slug}`} aria-current={current === l.slug ? 'page' : undefined}>{l.name}</a>)}
+  </nav>
+)}
+<style>
+  .filters { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-bottom: 1rem; }
+  a { color: var(--text); }
+  a[aria-current='page'] { color: var(--accent); font-weight: 700; }
+</style>

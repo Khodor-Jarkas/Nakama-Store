@@ -1,0 +1,17 @@
+---
+import Base from '../../layouts/Base.astro';
+import ProductGrid from '../../components/ProductGrid.astro';
+import FilterLinks from '../../components/FilterLinks.astro';
+import { loadCatalogue } from '../../lib/catalogue-source';
+import { usedLabels } from '../../lib/catalog';
+const { products, categories, themes } = await loadCatalogue();
+---
+<Base title="Shop" description="Browse all anime merchandise.">
+  <section class="container shop">
+    <h1>Shop</h1>
+    <FilterLinks title="Category" base="/shop/category" labels={usedLabels(categories, products.map((p) => p.category))} />
+    <FilterLinks title="Anime" base="/shop/anime" labels={usedLabels(themes, products.map((p) => p.theme))} />
+    <ProductGrid products={products} />
+  </section>
+</Base>
+<style>.shop { padding-block: 2rem; }</style>

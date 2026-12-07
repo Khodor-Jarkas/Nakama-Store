@@ -1,0 +1,13 @@
+---
+import ProductCard from './ProductCard.astro';
+import type { Product } from '../lib/catalog';
+interface Props { products: Product[] }
+const { products } = Astro.props;
+---
+{products.length === 0
+  ? <p class="empty">No products here yet. Please check back soon.</p>
+  : <ul class="grid">{products.map((p) => <ProductCard product={p} />)}</ul>}
+<style>
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1rem; padding: 0; margin: 0; }
+  .empty { color: var(--muted); }
+</style>

@@ -1,0 +1,24 @@
+---
+import Base from '../../../layouts/Base.astro';
+import ProductGrid from '../../../components/ProductGrid.astro';
+import FilterLinks from '../../../components/FilterLinks.astro';
+import { loadCatalogue } from '../../../lib/catalogue-source';
+import { usedLabels, productsIn } from '../../../lib/catalog';
+
+export async function getStaticPaths() {
+  const { products, categories } = await loadCatalogue();
+  return usedLabels(categories, products.map((p) => p.category)).map((label) => ({
+    params: { slug: label.slug },
+    props: { label, products: productsIn(products, { category: label.slug }), all: usedLabels(categories, products.map((p) => p.category)) },
+  }));
+}
+const { label, products, all } = Astro.props;
+---
+<Base title={label.name} description={`${label.name} anime merchandise.`}>
+  <section class="container shop">
+    <h1>{label.name}</h1>
+    <FilterLinks title="Category" base="/shop/category" labels={all} current={label.slug} />
+    <ProductGrid products={products} />
+  </section>
+</Base>
+<style>.shop { padding-block: 2rem; }</style>
